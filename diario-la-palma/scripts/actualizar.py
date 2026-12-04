@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""Actualiza data/viaje.json con las actividades públicas de Komoot.
+
+Uso:
+    python3 scripts/actualizar.py              # descarga de Komoot y regenera
+    python3 scripts/actualizar.py --raw DIR    # usa ficheros ya descargados
+                                               # (tour_<id>.json, images_<id>.json)
+
+Solo usa la biblioteca estándar de Python. La configuración está en config.json.
+Si Komoot falla, conserva los días que ya había: nunca borra datos.
+"""
+import argparse
+import json
+import math
+import os
+import re
+import sys
+import time
+import urllib.request
+
+AQUI = os.path.dirname(os.path.abspath(__file__))
+RAIZ = os.path.dirname(AQUI)
+CONFIG = os.path.join(RAIZ, "config.json")
+SALIDA = os.path.join(RAIZ, "data", "viaje.json")
+API = "https://api.komoot.de/v007"
+UA = "Mozilla/5.0 (diario-de-viaje; actualizacion automatica)"
+
+
+def bajar(url, intentos=3):
+    for n in range(intentos):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/hal+json, application/json, text/html"})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return r.read().decode("utf-8")
+        except Exception as e:  # noqa: BLE001
+            if n == intentos - 1:
+                raise
+            print(f"  reintento {url}: {e}", file=sys.stderr)
+            time.sleep(2 * (n + 1))
+
+
+def ids_del_perfil(usuario):
+    """IDs de actividades públicas: API de lista (si responde) y página del perfil."""
+    ids = []
+    try:
+        d = json.loads(bajar(f"{API}/users/{usuario}/tours/?type=tour_recorded&limit=100", 1))
+        ids += [str(t["id"]) for t in d.get("_embedded", {}).get("tours", [])]
+    except Exception as e:  # noqa: BLE001
+        print(f"Lista por API no disponible ({e}); leo la página del perfil.", file=sys.stderr)
+    try:
+        html = bajar(f"https://www.komoot.com/user/{usuario}/activities")
+        ids += re.findall(r"/tour/(\d{6,})", html)
+    except Exception as e:  # noqa: BLE001
+        print(f"No pude leer la página del perfil: {e}", file=sys.stderr)
+    return list(dict.fromkeys(ids))
+
+
+def fotos_de(tid):
+    fotos, url = [], f"{API}/tours/{tid}/cover_images/?limit=50"
+    for _ in range(40):  # tope de seguridad
+        d = json.loads(bajar(url))
+        fotos += d.get("_embedded", {}).get("items", [])
+        nxt = d.get("_links", {}).get("next", {}).get("href")
+        if not nxt:
+            break
+        url = nxt
+    return fotos
+
+
+def simplificar(puntos, maximo):
+    if len(puntos) <= maximo:
+        return puntos
+    paso = (len(puntos) - 1) / (maximo - 1)
+    return [puntos[round(i * paso)] for i in range(maximo)]
+
+
+def distancia_m(a, b):
+    r = 6371000
+    p1, p2 = math.radians(a["lat"]), math.radians(b["lat"])
+    dp, dl = p2 - p1, math.radians(b["lng"] - a["lng"])
+    h = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(h))
+
+
+def preparar(tour, fotos, cfg):
+    coords = tour.get("_embedded", {}).get("coordinates", {}).get("items", [])
+    # Perfil de altitud: distancia acumulada (km) y altitud (m)
+    perfil, acum = [], 0.0
+    for i, c in enumerate(coords):
+        if i:
+            acum += distancia_m(coords[i - 1], c)
+        perfil.append([round(acum / 1000, 3), round(c.get("alt", 0))])
+    ruta = simplificar([[round(c["lat"], 5), round(c["lng"], 5)] for c in coords], cfg.get("puntos_mapa", 600))
+    perfil = simplificar(perfil, cfg.get("puntos_perfil", 300))
+    alts = [c.get("alt", 0) for c in coords] or [0]
+    return {
+        "id": str(tour["id"]),
+        "titulo": tour.get("name", ""),
+        "texto": tour.get("description", "") or "",
+        "fecha": tour.get("date"),
+        "deporte": tour.get("sport"),
+        "distancia_km": round(tour.get("distance", 0) / 1000, 2),
+        "tiempo_total_s": tour.get("duration", 0),
+        "tiempo_movimiento_s": tour.get("time_in_motion", 0),
+        "desnivel_pos_m": round(tour.get("elevation_up", 0)),
+        "desnivel_neg_m": round(tour.get("elevation_down", 0)),
+        "alt_max_m": round(max(alts)),
+        "alt_min_m": round(min(alts)),
+        "enlace": f"https://www.komoot.com/es-es/tour/{tour['id']}",
+        "ruta": ruta,
+        "perfil": perfil,
+        "fotos": [
+            {
+                "url": f["src"].split("?")[0],
+                "lat": f.get("location", {}).get("lat"),
+                "lng": f.get("location", {}).get("lng"),
+                "ancho": f.get("width_px"),
+                "alto": f.get("height_px"),
+            }
+            for f in fotos
+        ],
+    }
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--raw", help="carpeta con tour_<id>.json e images_<id>.json ya descargados")
+    args = ap.parse_args()
+    cfg = json.load(open(CONFIG, encoding="utf-8"))
+    filtro = re.compile(cfg["filtro_titulo"], re.I)
+
+    previo = {}
+    if os.path.exists(SALIDA):
+        for d in json.load(open(SALIDA, encoding="utf-8")).get("dias", []):
+            previo[d["id"]] = d
+
+    if args.raw:
+        ids = [re.match(r"tour_(\d+)\.json", f).group(1) for f in os.listdir(args.raw) if f.startswith("tour_")]
+    else:
+        ids = ids_del_perfil(cfg["usuario"])
+    ids = list(dict.fromkeys(ids + [str(i) for i in cfg.get("ids_extra", [])] + list(previo)))
+    excluir = {str(i) for i in cfg.get("ids_excluir", [])}
+
+    dias = dict(previo)
+    for tid in ids:
+        if tid in excluir:
+            dias.pop(tid, None)
+            continue
+        try:
+            if args.raw:
+                tour = json.load(open(os.path.join(args.raw, f"tour_{tid}.json"), encoding="utf-8"))
+                fp = os.path.join(args.raw, f"images_{tid}.json")
+                fotos = json.load(open(fp, encoding="utf-8")) if os.path.exists(fp) else []
+            else:
+                tour = json.loads(bajar(f"{API}/tours/{tid}?_embedded=coordinates&format=coordinate_array"))
+                if not filtro.search(tour.get("name", "")) and tid not in map(str, cfg.get("ids_extra", [])):
+                    continue
+                fotos = fotos_de(tid)
+            if not filtro.search(tour.get("name", "")) and tid not in map(str, cfg.get("ids_extra", [])):
+                continue
+            dias[tid] = preparar(tour, fotos, cfg)
+            print(f"OK {tid}: {tour.get('name')} ({len(fotos)} fotos)")
+        except Exception as e:  # noqa: BLE001
+            print(f"ERROR {tid}: {e} (se conserva lo anterior)", file=sys.stderr)
+
+    lista = sorted(dias.values(), key=lambda d: d["fecha"] or "")
+    salida = {
+        "titulo": cfg["titulo"],
+        "subtitulo": cfg.get("subtitulo", ""),
+        "perfil_komoot": f"https://www.komoot.com/es-es/user/{cfg['usuario']}",
+        "actualizado": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "dias": lista,
+    }
+    nuevo = json.dumps(salida, ensure_ascii=False, separators=(",", ":"))
+    viejo = open(SALIDA, encoding="utf-8").read() if os.path.exists(SALIDA) else ""
+    # No reescribir si solo cambia la fecha de actualización (evita commits vacíos)
+    if re.sub(r'"actualizado":"[^"]*"', "", nuevo) == re.sub(r'"actualizado":"[^"]*"', "", viejo):
+        print("Sin cambios.")
+        return
+    with open(SALIDA, "w", encoding="utf-8") as f:
+        f.write(nuevo)
+    print(f"Guardado {SALIDA}: {len(lista)} días.")
+
+
+if __name__ == "__main__":
+    main()

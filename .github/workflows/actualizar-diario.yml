@@ -1,0 +1,34 @@
+name: Actualizar diario La Palma
+
+on:
+  schedule:
+    - cron: "17 21 * * *"   # cada día a las 21:17 UTC
+  workflow_dispatch: {}      # botón "Run workflow" para actualizar al momento
+
+permissions:
+  contents: write
+
+concurrency:
+  group: actualizar-diario
+  cancel-in-progress: false
+
+jobs:
+  actualizar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Descargar actividades de Komoot
+        run: python3 diario-la-palma/scripts/actualizar.py
+      - name: Guardar cambios
+        run: |
+          if git diff --quiet -- diario-la-palma/data; then
+            echo "Sin cambios"; exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add diario-la-palma/data
+          git commit -m "Diario La Palma: actualizar datos de Komoot"
+          git push
