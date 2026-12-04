@@ -56,15 +56,38 @@ def ids_del_perfil(usuario):
 
 
 def fotos_de(tid):
-    fotos, url = [], f"{API}/tours/{tid}/cover_images/?limit=50"
-    for _ in range(40):  # tope de seguridad
-        d = json.loads(bajar(url))
-        fotos += d.get("_embedded", {}).get("items", [])
-        nxt = d.get("_links", {}).get("next", {}).get("href")
-        if not nxt:
+    """Todas las fotos de una actividad, sin repetir.
+
+    Komoot no siempre respeta la paginación (a veces devuelve la misma página),
+    así que se prueban dos listados y varias formas de pedir páginas, se quitan
+    las repetidas y se para al tener el total o cuando ya no salen fotos nuevas.
+    """
+    vistas, total = {}, None
+    for listado in ("images", "cover_images"):
+        sin_novedad = 0
+        for pagina in range(60):  # tope de seguridad
+            nuevas = 0
+            for url in (f"{API}/tours/{tid}/{listado}/?page={pagina}&limit=50",
+                        f"{API}/tours/{tid}/{listado}/?page={pagina}&limit=5"):
+                try:
+                    d = json.loads(bajar(url, 2))
+                except Exception as e:  # noqa: BLE001
+                    print(f"  fotos {url}: {e}", file=sys.stderr)
+                    continue
+                total = d.get("page", {}).get("totalElements", total)
+                for f in d.get("_embedded", {}).get("items", []):
+                    if f["id"] not in vistas:
+                        vistas[f["id"]] = f
+                        nuevas += 1
+            if total is not None and len(vistas) >= total:
+                break
+            sin_novedad = 0 if nuevas else sin_novedad + 1
+            if sin_novedad >= 2:
+                break
+        if total is not None and len(vistas) >= total:
             break
-        url = nxt
-    return fotos
+    print(f"  fotos {tid}: {len(vistas)} de {total if total is not None else '?'}")
+    return sorted(vistas.values(), key=lambda f: f.get("cover", 0))
 
 
 def simplificar(puntos, maximo):
@@ -117,7 +140,7 @@ def preparar(tour, fotos, cfg):
                 "ancho": f.get("width_px"),
                 "alto": f.get("height_px"),
             }
-            for f in fotos
+            for f in {f["src"].split("?")[0]: f for f in fotos}.values()  # sin repetidas
         ],
     }
 
