@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vuelta a La Palma en bici · Diario de viaje</title>
+<meta name="description" content="Diario de la vuelta a La Palma en bicicleta, etapa a etapa.">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<style>
+  :root {
+    --fondo: #f6f3ee;
+    --papel: #ffffff;
+    --tinta: #1f2326;
+    --suave: #5d646b;
+    --linea: #e3ddd3;
+    --mar: #1d5f86;
+    --laurisilva: #3e7d4f;
+    --lava: #b5482a;
+    --radio: 14px;
+    --sombra: 0 1px 2px rgba(0,0,0,.05), 0 6px 20px rgba(0,0,0,.06);
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--fondo); color: var(--tinta);
+    font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  a { color: var(--mar); }
+  .envoltura { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+
+  /* Portada */
+  .portada {
+    position: relative; min-height: 62vh; display: flex; align-items: flex-end;
+    color: #fff; background: #23343f center/cover no-repeat;
+  }
+  .portada::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(180deg, rgba(10,20,28,.15) 0%, rgba(10,20,28,.75) 100%);
+  }
+  .portada .envoltura { position: relative; z-index: 1; padding-bottom: 44px; width: 100%; }
+  .portada p.antetitulo { margin: 0 0 6px; letter-spacing: .14em; text-transform: uppercase; font-size: 13px; opacity: .9; }
+  .portada h1 { margin: 0; font-size: clamp(34px, 6vw, 60px); line-height: 1.05; font-weight: 800; }
+  .portada p.sub { margin: 10px 0 0; font-size: 19px; opacity: .92; }
+
+  /* Totales */
+  .totales {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 1px;
+    background: var(--linea); border-radius: var(--radio); overflow: hidden;
+    margin: -34px 0 0; position: relative; z-index: 2; box-shadow: var(--sombra);
+  }
+  .totales div { background: var(--papel); padding: 16px 18px; }
+  .totales b { display: block; font-size: 26px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .totales span { color: var(--suave); font-size: 14px; }
+
+  h2.seccion { font-size: 26px; margin: 48px 0 14px; }
+  .mapa { height: 420px; border-radius: var(--radio); box-shadow: var(--sombra); background: #dfe6ea; }
+  .leyenda { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 12px 0 0; font-size: 15px; }
+  .leyenda a { text-decoration: none; color: var(--tinta); display: inline-flex; align-items: center; gap: 7px; }
+  .leyenda i { width: 22px; height: 5px; border-radius: 3px; display: inline-block; }
+
+  /* Índice de días */
+  nav.dias { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 20px; }
+  nav.dias a {
+    padding: 7px 14px; border-radius: 999px; background: var(--papel); border: 1px solid var(--linea);
+    text-decoration: none; color: var(--tinta); font-weight: 600; font-size: 15px;
+  }
+  nav.dias a:hover { border-color: var(--mar); color: var(--mar); }
+
+  /* Día */
+  article.dia {
+    background: var(--papel); border-radius: var(--radio); box-shadow: var(--sombra);
+    margin: 34px 0; overflow: hidden; scroll-margin-top: 16px;
+  }
+  .dia header { padding: 24px 26px 6px; }
+  .dia .etiqueta { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; letter-spacing: .06em; text-transform: uppercase; }
+  .dia .etiqueta i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+  .dia .fecha { color: var(--suave); font-weight: 500; text-transform: none; letter-spacing: 0; }
+  .dia h3 { margin: 6px 0 0; font-size: 25px; line-height: 1.25; }
+  .datos { display: flex; flex-wrap: wrap; gap: 6px 22px; padding: 10px 26px 18px; color: var(--suave); font-size: 15px; border-bottom: 1px solid var(--linea); }
+  .datos b { color: var(--tinta); font-variant-numeric: tabular-nums; }
+  .cuerpo { display: grid; grid-template-columns: 1.1fr 1fr; gap: 0; }
+  .cuerpo .izq { padding: 22px 26px; border-right: 1px solid var(--linea); }
+  .cuerpo .der { padding: 22px 26px; }
+  .texto p { margin: 0 0 12px; }
+  .texto.vacio { color: var(--suave); font-style: italic; }
+  .mapa-dia { height: 280px; border-radius: 10px; background: #dfe6ea; }
+  .perfil { margin-top: 14px; }
+  .perfil svg { width: 100%; height: 120px; display: block; }
+  .perfil .pie { display: flex; justify-content: space-between; color: var(--suave); font-size: 13px; margin-top: 2px; }
+  .fotos { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; padding: 0 26px 26px; }
+  .fotos button { padding: 0; border: 0; background: #ddd; border-radius: 8px; overflow: hidden; cursor: zoom-in; aspect-ratio: 1; }
+  .fotos img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .25s; }
+  .fotos button:hover img { transform: scale(1.04); }
+  .fotos button:focus-visible { outline: 3px solid var(--mar); outline-offset: 2px; }
+  .enlace-komoot { display: inline-block; margin-top: 14px; font-size: 15px; font-weight: 600; }
+
+  /* Visor de fotos */
+  .visor { position: fixed; inset: 0; background: rgba(8,12,16,.93); display: none; align-items: center; justify-content: center; z-index: 1000; }
+  .visor.abierto { display: flex; }
+  .visor img { max-width: 92vw; max-height: 86vh; border-radius: 6px; }
+  .visor button { position: absolute; background: rgba(255,255,255,.12); color: #fff; border: 0; width: 48px; height: 48px; border-radius: 50%; font-size: 24px; cursor: pointer; }
+  .visor button:hover { background: rgba(255,255,255,.25); }
+  .visor .cerrar { top: 16px; right: 16px; }
+  .visor .ant { left: 16px; top: 50%; transform: translateY(-50%); }
+  .visor .sig { right: 16px; top: 50%; transform: translateY(-50%); }
+  .visor .contador { position: absolute; bottom: 16px; left: 0; right: 0; text-align: center; color: #cfd6db; font-size: 14px; }
+
+  footer { color: var(--suave); font-size: 14px; padding: 30px 0 50px; text-align: center; }
+  .aviso { background: #fff3cd; border: 1px solid #ecd58c; padding: 14px 18px; border-radius: 10px; margin: 30px 0; }
+
+  @media (max-width: 760px) {
+    .cuerpo { grid-template-columns: 1fr; }
+    .cuerpo .izq { border-right: 0; border-bottom: 1px solid var(--linea); }
+    .mapa { height: 320px; }
+    .dia header, .datos, .cuerpo .izq, .cuerpo .der, .fotos { padding-left: 18px; padding-right: 18px; }
+  }
+</style>
+</head>
+<body>
+
+<section class="portada" id="portada">
+  <div class="envoltura">
+    <p class="antetitulo">Diario de viaje</p>
+    <h1 id="titulo">Vuelta a La Palma en bici</h1>
+    <p class="sub" id="subtitulo"></p>
+  </div>
+</section>
+
+<main class="envoltura">
+  <div class="totales" id="totales"></div>
+
+  <h2 class="seccion">El recorrido</h2>
+  <div class="mapa" id="mapa"></div>
+  <div class="leyenda" id="leyenda"></div>
+
+  <nav class="dias" id="indice" aria-label="Días del viaje"></nav>
+
+  <div id="dias"></div>
+</main>
+
+<footer class="envoltura">
+  Datos y fotos de <a id="enlace-perfil" href="#" target="_blank" rel="noopener">mi perfil de Komoot</a>.
+  Mapas © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>.
+  <br><span id="actualizado"></span>
+</footer>
+
+<div class="visor" id="visor" role="dialog" aria-modal="true" aria-label="Foto ampliada">
+  <img id="visor-img" alt="">
+  <button class="cerrar" aria-label="Cerrar">×</button>
+  <button class="ant" aria-label="Foto anterior">‹</button>
+  <button class="sig" aria-label="Foto siguiente">›</button>
+  <div class="contador" id="visor-contador"></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script>
+const COLORES = ["#1d5f86", "#3e7d4f", "#b5482a", "#7a4fa3", "#c08a12", "#2a8c8c", "#a3325f", "#4d6b1f"];
+const num = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 });
+const ent = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 0 });
+const fechaLarga = new Intl.DateTimeFormat("es-ES", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Atlantic/Canary" });
+const fechaHora = new Intl.DateTimeFormat("es-ES", { dateStyle: "long", timeStyle: "short", timeZone: "Atlantic/Canary" });
+
+const foto = (url, w, h, crop) => `${url}?width=${w}&height=${h}&crop=${crop ? "true" : "false"}`;
+const horas = s => { const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60); return `${h} h ${String(m).padStart(2, "0")} min`; };
+const esc = t => t.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+// "Día 3 de la vuelta a La Palma en 🚲( Santa Cruz - Los Sauces )" -> "Santa Cruz – Los Sauces"
+function tituloCorto(t, n) {
+  const m = t.match(/\(([^)]*)\)\s*$/);
+  if (m) return m[1].trim().replace(/\s+-\s+/g, " – ");
+  const limpio = t.replace(/^d[ií]a\s*\d+\s*(de la vuelta a la palma)?\s*(en)?\s*🚲?\s*/i, "").trim();
+  return limpio || `Etapa ${n}`;
+}
+
+function teselas() {
+  return L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 18, attribution: "© OpenStreetMap"
+  });
+}
+
+function perfilSVG(perfil, color) {
+  if (!perfil.length) return "";
+  const W = 600, H = 120, pad = 4;
+  const maxX = perfil[perfil.length - 1][0] || 1;
+  const alts = perfil.map(p => p[1]);
+  const lo = Math.min(...alts), hi = Math.max(...alts), r = (hi - lo) || 1;
+  const x = d => (d / maxX) * W;
+  const y = a => H - pad - ((a - lo) / r) * (H - pad * 2);
+  const linea = perfil.map((p, i) => `${i ? "L" : "M"}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join("");
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Perfil de altitud: de ${ent.format(lo)} a ${ent.format(hi)} m">
+    <path d="${linea}L${W},${H}L0,${H}Z" fill="${color}" fill-opacity=".14"/>
+    <path d="${linea}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke"/>
+  </svg>
+  <div class="pie"><span>0 km</span><span>Altitud ${ent.format(lo)}–${ent.format(hi)} m</span><span>${num.format(maxX)} km</span></div>`;
+}
+
+// Visor de fotos
+const visor = document.getElementById("visor"), visorImg = document.getElementById("visor-img");
+let galeria = [], indiceFoto = 0;
+function mostrar(i) {
+  indiceFoto = (i + galeria.length) % galeria.length;
+  const f = galeria[indiceFoto];
+  visorImg.src = foto(f.url, 1600, 1600, false);
+  document.getElementById("visor-contador").textContent = `${indiceFoto + 1} / ${galeria.length}`;
+}
+function abrir(fotos, i) { galeria = fotos; visor.classList.add("abierto"); mostrar(i); visor.querySelector(".cerrar").focus(); }
+function cerrar() { visor.classList.remove("abierto"); visorImg.src = ""; }
+visor.querySelector(".cerrar").onclick = cerrar;
+visor.querySelector(".ant").onclick = () => mostrar(indiceFoto - 1);
+visor.querySelector(".sig").onclick = () => mostrar(indiceFoto + 1);
+visor.addEventListener("click", e => { if (e.target === visor) cerrar(); });
+document.addEventListener("keydown", e => {
+  if (!visor.classList.contains("abierto")) return;
+  if (e.key === "Escape") cerrar();
+  if (e.key === "ArrowLeft") mostrar(indiceFoto - 1);
+  if (e.key === "ArrowRight") mostrar(indiceFoto + 1);
+});
+
+async function iniciar() {
+  let datos;
+  try {
+    const r = await fetch("data/viaje.json", { cache: "no-cache" });
+    datos = await r.json();
+  } catch (e) {
+    document.getElementById("dias").innerHTML =
+      '<p class="aviso">No se pudieron cargar los datos. Si has abierto el archivo directamente desde tu ordenador, ábrelo a través de un servidor web (por ejemplo, GitHub Pages).</p>';
+    return;
+  }
+  const dias = datos.dias;
+  document.getElementById("titulo").textContent = datos.titulo;
+  document.getElementById("subtitulo").textContent = datos.subtitulo;
+  document.getElementById("enlace-perfil").href = datos.perfil_komoot;
+  document.getElementById("actualizado").textContent = "Última actualización: " + fechaHora.format(new Date(datos.actualizado));
+
+  // Portada: primera foto horizontal del último día
+  const portada = [...dias].reverse().flatMap(d => d.fotos).find(f => f.ancho >= f.alto);
+  if (portada) document.getElementById("portada").style.backgroundImage = `url("${foto(portada.url, 1920, 1080, true)}")`;
+
+  // Totales
+  const suma = k => dias.reduce((a, d) => a + d[k], 0);
+  const nFotos = dias.reduce((a, d) => a + d.fotos.length, 0);
+  document.getElementById("totales").innerHTML = [
+    [dias.length, dias.length === 1 ? "día" : "días"],
+    [num.format(suma("distancia_km")) + " km", "recorridos"],
+    [ent.format(suma("desnivel_pos_m")) + " m", "de desnivel positivo"],
+    [horas(suma("tiempo_movimiento_s")), "en movimiento"],
+    [ent.format(Math.max(0, ...dias.map(d => d.alt_max_m))) + " m", "altitud máxima"],
+  ].map(([v, t]) => `<div><b>${v}</b><span>${t}</span></div>`).join("");
+
+  // Mapa general
+  const mapa = L.map("mapa", { scrollWheelZoom: false });
+  teselas().addTo(mapa);
+  const grupo = L.featureGroup().addTo(mapa);
+  dias.forEach((d, i) => {
+    const c = COLORES[i % COLORES.length];
+    L.polyline(d.ruta, { color: c, weight: 4, opacity: .9 })
+      .bindTooltip(`Día ${i + 1}: ${esc(tituloCorto(d.titulo, i + 1))}`, { sticky: true })
+      .on("click", () => location.hash = `dia-${i + 1}`)
+      .addTo(grupo);
+  });
+  if (dias.length) mapa.fitBounds(grupo.getBounds(), { padding: [20, 20] });
+  document.getElementById("leyenda").innerHTML = dias.map((d, i) =>
+    `<a href="#dia-${i + 1}"><i style="background:${COLORES[i % COLORES.length]}"></i>Día ${i + 1} · ${num.format(d.distancia_km)} km</a>`).join("");
+  document.getElementById("indice").innerHTML = dias.map((d, i) => `<a href="#dia-${i + 1}">Día ${i + 1}</a>`).join("");
+
+  // Días
+  const cont = document.getElementById("dias");
+  dias.forEach((d, i) => {
+    const n = i + 1, c = COLORES[i % COLORES.length];
+    const parrafos = d.texto.trim()
+      ? d.texto.trim().split(/\n+/).map(p => `<p>${esc(p)}</p>`).join("")
+      : "";
+    const art = document.createElement("article");
+    art.className = "dia"; art.id = `dia-${n}`;
+    art.innerHTML = `
+      <header>
+        <div class="etiqueta" style="color:${c}"><i style="background:${c}"></i>Día ${n} <span class="fecha">· ${fechaLarga.format(new Date(d.fecha))}</span></div>
+        <h3>${esc(tituloCorto(d.titulo, n))}</h3>
+      </header>
+      <div class="datos">
+        <span><b>${num.format(d.distancia_km)} km</b> recorridos</span>
+        <span><b>${horas(d.tiempo_movimiento_s)}</b> en movimiento</span>
+        <span><b>${num.format(d.distancia_km / Math.max(d.tiempo_movimiento_s / 3600, .01))} km/h</b> de media</span>
+        <span><b>↑ ${ent.format(d.desnivel_pos_m)} m</b> · <b>↓ ${ent.format(d.desnivel_neg_m)} m</b></span>
+        <span>Fuera de casa <b>${horas(d.tiempo_total_s)}</b></span>
+      </div>
+      <div class="cuerpo">
+        <div class="izq">
+          <div class="texto">${parrafos}</div>
+          <a class="enlace-komoot" href="${d.enlace}" target="_blank" rel="noopener">Ver la actividad en Komoot →</a>
+        </div>
+        <div class="der">
+          <div class="mapa-dia" id="mapa-${n}"></div>
+          <div class="perfil">${perfilSVG(d.perfil, c)}</div>
+        </div>
+      </div>
+      ${d.fotos.length ? `<div class="fotos">${d.fotos.map((f, j) =>
+        `<button type="button" data-j="${j}" aria-label="Ver foto ${j + 1} del día ${n}"><img loading="lazy" src="${foto(f.url, 400, 400, true)}" alt="Foto ${j + 1} del día ${n}"></button>`).join("")}</div>` : ""}`;
+    if (!parrafos) art.querySelector(".texto").remove();
+    cont.appendChild(art);
+    art.querySelectorAll(".fotos button").forEach(b => b.onclick = () => abrir(d.fotos, +b.dataset.j));
+
+    const m = L.map(`mapa-${n}`, { scrollWheelZoom: false, zoomControl: true });
+    teselas().addTo(m);
+    const linea = L.polyline(d.ruta, { color: c, weight: 4 }).addTo(m);
+    L.circleMarker(d.ruta[0], { radius: 6, color: "#fff", weight: 2, fillColor: "#2e7d32", fillOpacity: 1 }).bindTooltip("Salida").addTo(m);
+    L.circleMarker(d.ruta[d.ruta.length - 1], { radius: 6, color: "#fff", weight: 2, fillColor: "#c62828", fillOpacity: 1 }).bindTooltip("Llegada").addTo(m);
+    m.fitBounds(linea.getBounds(), { padding: [14, 14] });
+  });
+
+  if (location.hash) document.querySelector(location.hash)?.scrollIntoView();
+}
+iniciar();
+</script>
+</body>
+</html>
