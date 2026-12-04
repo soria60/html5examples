@@ -21,6 +21,10 @@ jobs:
         with:
           python-version: "3.12"
       - name: Descargar actividades de Komoot
+        env:
+          # Opcionales: si existen, se inicia sesión en Komoot para traer todas las fotos
+          KOMOOT_EMAIL: ${{ secrets.KOMOOT_EMAIL }}
+          KOMOOT_PASSWORD: ${{ secrets.KOMOOT_PASSWORD }}
         run: python3 diario-la-palma/scripts/actualizar.py
       - name: Guardar cambios
         run: |
