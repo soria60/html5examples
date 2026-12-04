@@ -87,11 +87,26 @@
   .perfil { margin-top: 14px; }
   .perfil svg { width: 100%; height: 120px; display: block; }
   .perfil .pie { display: flex; justify-content: space-between; color: var(--suave); font-size: 13px; margin-top: 2px; }
-  .fotos { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; padding: 0 26px 26px; }
-  .fotos button { padding: 0; border: 0; background: #ddd; border-radius: 8px; overflow: hidden; cursor: zoom-in; aspect-ratio: 1; }
-  .fotos img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .25s; }
-  .fotos button:hover img { transform: scale(1.04); }
-  .fotos button:focus-visible { outline: 3px solid var(--mar); outline-offset: 2px; }
+  /* Carrusel de fotos */
+  .carrusel { padding: 0 26px 26px; }
+  .carrusel .escenario { position: relative; background: #1b2126; border-radius: 10px; overflow: hidden; aspect-ratio: 16 / 10; touch-action: pan-y; }
+  .carrusel .pista { display: flex; height: 100%; transition: transform .35s ease; }
+  .carrusel .diapo { flex: 0 0 100%; height: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
+  .carrusel .diapo img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .carrusel .flecha {
+    position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border-radius: 50%;
+    border: 0; background: rgba(255,255,255,.85); color: var(--tinta); font-size: 26px; line-height: 1; cursor: pointer;
+    box-shadow: 0 2px 8px rgba(0,0,0,.25);
+  }
+  .carrusel .flecha:hover { background: #fff; }
+  .carrusel .flecha:focus-visible, .carrusel .mini:focus-visible, .carrusel .diapo:focus-visible { outline: 3px solid var(--mar); outline-offset: 2px; }
+  .carrusel .ant { left: 12px; }
+  .carrusel .sig { right: 12px; }
+  .carrusel .num { position: absolute; right: 12px; bottom: 10px; background: rgba(0,0,0,.55); color: #fff; font-size: 13px; padding: 3px 10px; border-radius: 999px; }
+  .carrusel .minis { display: flex; gap: 6px; overflow-x: auto; padding: 8px 2px 4px; scroll-behavior: smooth; }
+  .carrusel .mini { flex: 0 0 64px; height: 64px; padding: 0; border: 2px solid transparent; border-radius: 7px; overflow: hidden; background: #ddd; cursor: pointer; opacity: .6; }
+  .carrusel .mini.activa { border-color: var(--mar); opacity: 1; }
+  .carrusel .mini img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .enlace-komoot { display: inline-block; margin-top: 14px; font-size: 15px; font-weight: 600; }
 
   /* Visor de fotos */
@@ -112,7 +127,7 @@
     .cuerpo { grid-template-columns: 1fr; }
     .cuerpo .izq { border-right: 0; border-bottom: 1px solid var(--linea); }
     .mapa { height: 320px; }
-    .dia header, .datos, .cuerpo .izq, .cuerpo .der, .fotos { padding-left: 18px; padding-right: 18px; }
+    .dia header, .datos, .cuerpo .izq, .cuerpo .der, .carrusel { padding-left: 18px; padding-right: 18px; }
   }
 </style>
 </head>
@@ -216,6 +231,38 @@ document.addEventListener("keydown", e => {
   if (e.key === "ArrowRight") mostrar(indiceFoto + 1);
 });
 
+function carrusel(car, fotos) {
+  const pista = car.querySelector(".pista"), num = car.querySelector(".num");
+  const minis = [...car.querySelectorAll(".mini")];
+  let i = 0;
+  const ir = k => {
+    i = (k + fotos.length) % fotos.length;
+    pista.style.transform = `translateX(${-100 * i}%)`;
+    num.textContent = `${i + 1} / ${fotos.length}`;
+    minis.forEach((m, j) => m.classList.toggle("activa", j === i));
+    const m = minis[i];
+    if (m) m.parentElement.scrollTo({ left: m.offsetLeft - m.parentElement.clientWidth / 2 + m.clientWidth / 2 });
+  };
+  car.querySelector(".ant")?.addEventListener("click", () => ir(i - 1));
+  car.querySelector(".sig")?.addEventListener("click", () => ir(i + 1));
+  minis.forEach(m => m.addEventListener("click", () => ir(+m.dataset.j)));
+  car.querySelectorAll(".diapo").forEach(b => b.addEventListener("click", () => abrir(fotos, +b.dataset.j)));
+  car.addEventListener("keydown", e => {
+    if (e.key === "ArrowLeft") { ir(i - 1); e.preventDefault(); }
+    if (e.key === "ArrowRight") { ir(i + 1); e.preventDefault(); }
+  });
+  // Deslizar con el dedo
+  let x0 = null;
+  const esc = car.querySelector(".escenario");
+  esc.addEventListener("touchstart", e => { x0 = e.touches[0].clientX; }, { passive: true });
+  esc.addEventListener("touchend", e => {
+    if (x0 === null) return;
+    const dx = e.changedTouches[0].clientX - x0; x0 = null;
+    if (Math.abs(dx) > 40) ir(dx < 0 ? i + 1 : i - 1);
+  });
+  ir(0);
+}
+
 async function iniciar() {
   let datos;
   try {
@@ -294,11 +341,21 @@ async function iniciar() {
           <div class="perfil">${perfilSVG(d.perfil, c)}</div>
         </div>
       </div>
-      ${d.fotos.length ? `<div class="fotos">${d.fotos.map((f, j) =>
-        `<button type="button" data-j="${j}" aria-label="Ver foto ${j + 1} del día ${n}"><img loading="lazy" src="${foto(f.url, 400, 400, true)}" alt="Foto ${j + 1} del día ${n}"></button>`).join("")}</div>` : ""}`;
+      ${d.fotos.length ? `<div class="carrusel" aria-roledescription="carrusel" aria-label="Fotos del día ${n}">
+        <div class="escenario">
+          <div class="pista">${d.fotos.map((f, j) =>
+            `<button type="button" class="diapo" data-j="${j}" aria-label="Ampliar foto ${j + 1} de ${d.fotos.length}"><img loading="lazy" src="${foto(f.url, 1200, 1200, false)}" alt="Foto ${j + 1} del día ${n}"></button>`).join("")}</div>
+          ${d.fotos.length > 1 ? `<button type="button" class="flecha ant" aria-label="Foto anterior">‹</button>
+          <button type="button" class="flecha sig" aria-label="Foto siguiente">›</button>` : ""}
+          <span class="num" aria-live="polite"></span>
+        </div>
+        ${d.fotos.length > 1 ? `<div class="minis">${d.fotos.map((f, j) =>
+          `<button type="button" class="mini" data-j="${j}" aria-label="Ir a la foto ${j + 1}"><img loading="lazy" src="${foto(f.url, 128, 128, true)}" alt=""></button>`).join("")}</div>` : ""}
+      </div>` : ""}`;
     if (!parrafos) art.querySelector(".texto").remove();
     cont.appendChild(art);
-    art.querySelectorAll(".fotos button").forEach(b => b.onclick = () => abrir(d.fotos, +b.dataset.j));
+    const car = art.querySelector(".carrusel");
+    if (car) carrusel(car, d.fotos);
 
     const m = L.map(`mapa-${n}`, { scrollWheelZoom: false, zoomControl: true });
     teselas().addTo(m);
