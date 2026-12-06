@@ -24,6 +24,8 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 RAIZ = os.path.dirname(AQUI)
 CONFIG = os.path.join(RAIZ, "config.json")
 SALIDA = os.path.join(RAIZ, "data", "viaje.json")
+INDEX = os.path.join(RAIZ, "index.html")
+IMAGEN_REDES = os.path.join(RAIZ, "portada-redes.jpg")
 API = "https://api.komoot.de/v007"
 UA = "Mozilla/5.0 (diario-de-viaje; actualizacion automatica)"
 
@@ -194,6 +196,74 @@ def preparar(tour, fotos, cfg):
     }
 
 
+def miles(n):
+    return f"{n:,.0f}".replace(",", ".")
+
+
+def actualizar_redes(salida, cfg, descargar=True):
+    """Pone al día lo que muestran las redes al compartir el enlace.
+
+    Las redes no ejecutan JavaScript: leen las etiquetas <meta> del HTML.
+    Se reescribe el bloque entre REDES:INICIO y REDES:FIN de index.html y se
+    descarga una foto del viaje como portada-redes.jpg (1200x630).
+    """
+    dias = salida["dias"]
+    if not dias:
+        return
+    url_web = cfg.get("url_web", "").rstrip("/") + "/"
+    km = sum(d["distancia_km"] for d in dias)
+    desnivel = sum(d["desnivel_pos_m"] for d in dias)
+    n_fotos = sum(len(d["fotos"]) for d in dias)
+    titulo = f"{salida['titulo']} · Diario de viaje"
+    desc = (f"{len(dias)} {'etapa' if len(dias) == 1 else 'etapas'}, {miles(km)} km y "
+            f"{miles(desnivel)} m de desnivel en bici por La Palma. "
+            f"Mapas, {n_fotos} fotos y el relato de cada día.")
+
+    # Foto: la elegida en config (id de foto) o la primera horizontal del último día
+    elegida = None
+    fotos = [f for d in reversed(dias) for f in d["fotos"]]
+    if cfg.get("foto_redes"):
+        elegida = next((f for f in fotos if str(cfg["foto_redes"]) in f["url"]), None)
+    elegida = elegida or next((f for f in fotos if (f.get("ancho") or 0) >= (f.get("alto") or 0)), None)
+    if descargar and elegida:
+        try:
+            req = urllib.request.Request(f"{elegida['url']}?width=1200&height=630&crop=true", headers={"User-Agent": UA})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                datos = r.read()
+            if len(datos) > 5000:
+                viejo = open(IMAGEN_REDES, "rb").read() if os.path.exists(IMAGEN_REDES) else b""
+                if datos != viejo:
+                    open(IMAGEN_REDES, "wb").write(datos)
+                    print("Imagen para redes actualizada.")
+        except Exception as e:  # noqa: BLE001
+            print(f"No pude descargar la imagen para redes: {e}", file=sys.stderr)
+
+    a = lambda t: t.replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;")  # noqa: E731
+    img = url_web + "portada-redes.jpg"
+    bloque = f"""<!-- REDES:INICIO (lo actualiza scripts/actualizar.py) -->
+<meta name="description" content="{a(desc)}">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="es_ES">
+<meta property="og:site_name" content="Diario de viaje">
+<meta property="og:title" content="{a(titulo)}">
+<meta property="og:description" content="{a(desc)}">
+<meta property="og:url" content="{a(url_web)}">
+<meta property="og:image" content="{a(img)}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Foto de la vuelta a La Palma en bici">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{a(titulo)}">
+<meta name="twitter:description" content="{a(desc)}">
+<meta name="twitter:image" content="{a(img)}">
+<!-- REDES:FIN -->"""
+    html = open(INDEX, encoding="utf-8").read()
+    nuevo = re.sub(r"<!-- REDES:INICIO.*?<!-- REDES:FIN -->", lambda m: bloque, html, flags=re.S)
+    if nuevo != html:
+        open(INDEX, "w", encoding="utf-8").write(nuevo)
+        print("Etiquetas para redes actualizadas.")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--raw", help="carpeta con tour_<id>.json e images_<id>.json ya descargados")
@@ -246,6 +316,7 @@ def main():
         "actualizado": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "dias": lista,
     }
+    actualizar_redes(salida, cfg, descargar=not args.raw)
     nuevo = json.dumps(salida, ensure_ascii=False, separators=(",", ":"))
     viejo = open(SALIDA, encoding="utf-8").read() if os.path.exists(SALIDA) else ""
     # No reescribir si solo cambia la fecha de actualización (evita commits vacíos)
