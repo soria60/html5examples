@@ -129,7 +129,7 @@ def fotos_de(tid):
         if total is not None and len(vistas) >= total:
             break
     print(f"  fotos {tid}: {len(vistas)} de {total if total is not None else '?'}")
-    return sorted(vistas.values(), key=lambda f: f.get("cover", 0))
+    return sorted(vistas.values(), key=lambda f: f["cover"] if isinstance(f.get("cover"), int) else 10**6)
 
 
 def simplificar(puntos, maximo):
