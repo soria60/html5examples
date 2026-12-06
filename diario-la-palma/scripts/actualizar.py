@@ -60,11 +60,11 @@ def iniciar_sesion():
         return False
 
 
-def bajar(url, intentos=3):
+def bajar(url, intentos=3, con_sesion=True):
     for n in range(intentos):
         try:
             cab = {"User-Agent": UA, "Accept": "application/hal+json, application/json, text/html"}
-            if AUTH and url.startswith("https://api.komoot.de/"):
+            if con_sesion and AUTH and url.startswith("https://api.komoot.de/"):
                 cab["Authorization"] = AUTH
             req = urllib.request.Request(url, headers=cab)
             with urllib.request.urlopen(req, timeout=30) as r:
@@ -79,16 +79,23 @@ def bajar(url, intentos=3):
 def ids_del_perfil(usuario):
     """IDs de actividades públicas: API de lista (si responde) y página del perfil."""
     ids = []
-    try:
-        url = f"{API}/users/{usuario}/tours/?type=tour_recorded&limit=100"
-        for _ in range(20):
-            d = json.loads(bajar(url, 1))
-            ids += [str(t["id"]) for t in d.get("_embedded", {}).get("tours", [])]
-            url = d.get("_links", {}).get("next", {}).get("href")
-            if not url:
-                break
-    except Exception as e:  # noqa: BLE001
-        print(f"Lista por API no disponible ({e}); leo la página del perfil.", file=sys.stderr)
+    # Komoot solo da la lista de otro usuario si se piden las públicas (status=public).
+    # Se prueba primero sin sesión y después con ella.
+    base = f"{API}/users/{usuario}/tours/?type=tour_recorded&status=public&sort_field=date&sort_direction=desc&limit=50"
+    for con_sesion in (False, True):
+        try:
+            url, encontrados = base, []
+            for _ in range(20):
+                d = json.loads(bajar(url, 2, con_sesion))
+                encontrados += [str(t["id"]) for t in d.get("_embedded", {}).get("tours", [])]
+                url = d.get("_links", {}).get("next", {}).get("href")
+                if not url:
+                    break
+            ids += encontrados
+            print(f"Lista de actividades: {len(encontrados)} encontradas.")
+            break
+        except Exception as e:  # noqa: BLE001
+            print(f"Lista por API no disponible ({'con' if con_sesion else 'sin'} sesión: {e}).", file=sys.stderr)
     try:
         html = bajar(f"https://www.komoot.com/user/{usuario}/activities")
         ids += re.findall(r"/tour/(\d{6,})", html)
