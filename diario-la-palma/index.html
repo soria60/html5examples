@@ -171,7 +171,6 @@
 </main>
 
 <footer class="envoltura">
-  Datos y fotos de <a id="enlace-perfil" href="#" target="_blank" rel="noopener">mi perfil de Komoot</a>.
   Mapas © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>.
   <br><span id="actualizado"></span>
 </footer>
@@ -293,7 +292,6 @@ async function iniciar() {
   const dias = datos.dias;
   document.getElementById("titulo").textContent = datos.titulo;
   document.getElementById("subtitulo").textContent = datos.subtitulo;
-  document.getElementById("enlace-perfil").href = datos.perfil_komoot;
   document.getElementById("actualizado").textContent = "Última actualización: " + fechaHora.format(new Date(datos.actualizado));
 
   // Portada: primera foto horizontal del último día
