@@ -57,7 +57,9 @@
   }
   .portada .envoltura { position: relative; z-index: 1; padding-bottom: 44px; width: 100%; }
   .portada p.antetitulo { margin: 0 0 6px; letter-spacing: .14em; text-transform: uppercase; font-size: 13px; opacity: .9; }
-  .portada h1 { margin: 0; font-size: clamp(34px, 6vw, 60px); line-height: 1.05; font-weight: 800; }
+  .portada h1 { margin: 0; font-size: clamp(34px, 6vw, 60px); line-height: 1.05; font-weight: 800; text-shadow: 0 2px 14px rgba(0,0,0,.45); text-wrap: balance; }
+  .portada h1 .apodo { display: block; margin-top: .12em; font-size: .78em; font-weight: 700; font-style: italic; color: #ffd27a; white-space: nowrap; }
+  .portada p.antetitulo, .portada p.sub { text-shadow: 0 1px 8px rgba(0,0,0,.5); }
   .portada p.sub { margin: 10px 0 0; font-size: 19px; opacity: .92; }
 
   /* Totales */
@@ -145,6 +147,18 @@
     .cuerpo .izq { border-right: 0; border-bottom: 1px solid var(--linea); }
     .mapa { height: 320px; }
     .dia header, .datos, .cuerpo .izq, .cuerpo .der, .carrusel { padding-left: 18px; padding-right: 18px; }
+    /* Portada en el móvil: foto arriba sin texto encima de la cara, título más compacto */
+    .portada { min-height: 78vh; background-position: 72% 30%; }
+    .portada::after { background: linear-gradient(180deg, rgba(10,20,28,0) 35%, rgba(10,20,28,.55) 60%, rgba(10,20,28,.9) 100%); }
+    .portada .envoltura { padding-bottom: 54px; }
+    .portada h1 { font-size: clamp(30px, 8.6vw, 40px); line-height: 1.08; }
+    .portada p.sub { font-size: 16px; }
+    /* Totales: 2 columnas, el último ocupa toda la fila si queda solo */
+    .totales { grid-template-columns: 1fr 1fr; }
+    .totales div:last-child:nth-child(odd) { grid-column: 1 / -1; }
+    .totales div { padding: 14px 16px; }
+    .totales b { font-size: 21px; }
+    .totales span { font-size: 13px; }
   }
 </style>
 </head>
@@ -153,7 +167,7 @@
 <section class="portada" id="portada">
   <div class="envoltura">
     <p class="antetitulo">Diario de viaje</p>
-    <h1 id="titulo">Vuelta a La Palma en bici “La Poderosa”</h1>
+    <h1 id="titulo">Vuelta a La Palma en bici <span class="apodo">“La Poderosa”</span></h1>
     <p class="sub" id="subtitulo"></p>
   </div>
 </section>
@@ -290,7 +304,10 @@ async function iniciar() {
     return;
   }
   const dias = datos.dias;
-  document.getElementById("titulo").textContent = datos.titulo;
+  // Si el título lleva un apodo entre comillas, va en su propia línea: Vuelta a La Palma en bici / “La Poderosa”
+  const h1 = document.getElementById("titulo"), mt = datos.titulo.match(/^(.*?)\s*([“"«].+[”"»])\s*$/);
+  if (mt) { h1.textContent = mt[1]; const ap = document.createElement("span"); ap.className = "apodo"; ap.textContent = mt[2]; h1.appendChild(ap); }
+  else h1.textContent = datos.titulo;
   document.getElementById("subtitulo").textContent = datos.subtitulo;
   document.getElementById("actualizado").textContent = "Última actualización: " + fechaHora.format(new Date(datos.actualizado));
 
