@@ -225,6 +225,8 @@ def actualizar_redes(salida, cfg, descargar=True):
     if cfg.get("foto_redes"):
         elegida = next((f for f in fotos if str(cfg["foto_redes"]) in f["url"]), None)
     elegida = elegida or next((f for f in fotos if (f.get("ancho") or 0) >= (f.get("alto") or 0)), None)
+    if cfg.get("imagen_redes_fija"):
+        elegida = None  # portada-redes.jpg es fija: no se toca
     if descargar and elegida:
         try:
             req = urllib.request.Request(f"{elegida['url']}?width=1200&height=630&crop=true", headers={"User-Agent": UA})

@@ -49,7 +49,7 @@
   /* Portada */
   .portada {
     position: relative; min-height: 62vh; display: flex; align-items: flex-end;
-    color: #fff; background: #23343f center/cover no-repeat;
+    color: #fff; background: #23343f url("portada.jpg") center 35% / cover no-repeat;
   }
   .portada::after {
     content: ""; position: absolute; inset: 0;
@@ -294,9 +294,6 @@ async function iniciar() {
   document.getElementById("subtitulo").textContent = datos.subtitulo;
   document.getElementById("actualizado").textContent = "Última actualización: " + fechaHora.format(new Date(datos.actualizado));
 
-  // Portada: primera foto horizontal del último día
-  const portada = [...dias].reverse().flatMap(d => d.fotos).find(f => f.ancho >= f.alto);
-  if (portada) document.getElementById("portada").style.backgroundImage = `url("${foto(portada.url, 1920, 1080, true)}")`;
 
   // Totales
   const suma = k => dias.reduce((a, d) => a + d[k], 0);
