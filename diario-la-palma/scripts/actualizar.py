@@ -10,12 +10,14 @@ Solo usa la biblioteca estándar de Python. La configuración está en config.js
 Si Komoot falla, conserva los días que ya había: nunca borra datos.
 """
 import argparse
+import base64
 import json
 import math
 import os
 import re
 import sys
 import time
+import urllib.parse
 import urllib.request
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
@@ -26,10 +28,45 @@ API = "https://api.komoot.de/v007"
 UA = "Mozilla/5.0 (diario-de-viaje; actualizacion automatica)"
 
 
+AUTH = None  # cabecera Authorization si se ha iniciado sesión en Komoot
+
+
+def basica(usuario, clave):
+    return "Basic " + base64.b64encode(f"{usuario}:{clave}".encode()).decode()
+
+
+def iniciar_sesion():
+    """Inicia sesión con KOMOOT_EMAIL y KOMOOT_PASSWORD (secretos de GitHub).
+
+    Devuelve True si lo consigue. Nunca imprime el correo ni la contraseña.
+    """
+    global AUTH
+    email, clave = os.environ.get("KOMOOT_EMAIL", "").strip(), os.environ.get("KOMOOT_PASSWORD", "")
+    if not email or not clave:
+        print("Sin credenciales de Komoot: modo anónimo.")
+        return False
+    try:
+        req = urllib.request.Request(
+            f"https://api.komoot.de/v006/account/email/{urllib.parse.quote(email)}/",
+            headers={"User-Agent": UA, "Accept": "application/json", "Authorization": basica(email, clave)})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            d = json.loads(r.read().decode("utf-8"))
+        AUTH = basica(d["username"], d["password"])  # usuario + token de sesión
+        print("Sesión iniciada en Komoot.")
+        return True
+    except Exception as e:  # noqa: BLE001
+        msg = f"HTTP {e.code}" if hasattr(e, "code") else type(e).__name__
+        print(f"No se pudo iniciar sesión en Komoot ({msg}): modo anónimo.", file=sys.stderr)
+        return False
+
+
 def bajar(url, intentos=3):
     for n in range(intentos):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/hal+json, application/json, text/html"})
+            cab = {"User-Agent": UA, "Accept": "application/hal+json, application/json, text/html"}
+            if AUTH and url.startswith("https://api.komoot.de/"):
+                cab["Authorization"] = AUTH
+            req = urllib.request.Request(url, headers=cab)
             with urllib.request.urlopen(req, timeout=30) as r:
                 return r.read().decode("utf-8")
         except Exception as e:  # noqa: BLE001
@@ -43,8 +80,13 @@ def ids_del_perfil(usuario):
     """IDs de actividades públicas: API de lista (si responde) y página del perfil."""
     ids = []
     try:
-        d = json.loads(bajar(f"{API}/users/{usuario}/tours/?type=tour_recorded&limit=100", 1))
-        ids += [str(t["id"]) for t in d.get("_embedded", {}).get("tours", [])]
+        url = f"{API}/users/{usuario}/tours/?type=tour_recorded&limit=100"
+        for _ in range(20):
+            d = json.loads(bajar(url, 1))
+            ids += [str(t["id"]) for t in d.get("_embedded", {}).get("tours", [])]
+            url = d.get("_links", {}).get("next", {}).get("href")
+            if not url:
+                break
     except Exception as e:  # noqa: BLE001
         print(f"Lista por API no disponible ({e}); leo la página del perfil.", file=sys.stderr)
     try:
@@ -156,6 +198,9 @@ def main():
     if os.path.exists(SALIDA):
         for d in json.load(open(SALIDA, encoding="utf-8")).get("dias", []):
             previo[d["id"]] = d
+
+    if not args.raw:
+        iniciar_sesion()
 
     if args.raw:
         ids = [re.match(r"tour_(\d+)\.json", f).group(1) for f in os.listdir(args.raw) if f.startswith("tour_")]
