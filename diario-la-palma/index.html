@@ -125,7 +125,6 @@
   .carrusel .mini { flex: 0 0 64px; height: 64px; padding: 0; border: 2px solid transparent; border-radius: 7px; overflow: hidden; background: #ddd; cursor: pointer; opacity: .6; }
   .carrusel .mini.activa { border-color: var(--mar); opacity: 1; }
   .carrusel .mini img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .enlace-komoot { display: inline-block; margin-top: 14px; font-size: 15px; font-weight: 600; }
 
   /* Visor de fotos */
   .visor { position: fixed; inset: 0; background: rgba(8,12,16,.93); display: none; align-items: center; justify-content: center; z-index: 1000; }
@@ -352,7 +351,6 @@ async function iniciar() {
       <div class="cuerpo">
         <div class="izq">
           <div class="texto">${parrafos}</div>
-          <a class="enlace-komoot" href="${d.enlace}" target="_blank" rel="noopener">Ver la actividad en Komoot →</a>
         </div>
         <div class="der">
           <div class="mapa-dia" id="mapa-${n}"></div>
