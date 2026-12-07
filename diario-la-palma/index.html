@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Vuelta a La Palma en bici “La Poderosa” · Diario de viaje</title>
 <link rel="icon" href="icono.svg" type="image/svg+xml">
 <meta name="theme-color" content="#1d5f86">
@@ -38,7 +38,7 @@
     --sombra: 0 1px 2px rgba(0,0,0,.05), 0 6px 20px rgba(0,0,0,.06);
   }
   * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
+  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   body {
     margin: 0; background: var(--fondo); color: var(--tinta);
     font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -92,8 +92,9 @@
     margin: 34px 0; overflow: hidden; scroll-margin-top: 16px;
   }
   .dia header { padding: 24px 26px 6px; }
-  .dia .etiqueta { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; letter-spacing: .06em; text-transform: uppercase; }
-  .dia .etiqueta i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+  .dia .etiqueta { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; row-gap: 2px; font-weight: 700; font-size: 14px; letter-spacing: .06em; text-transform: uppercase; }
+  .dia .etiqueta i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; flex: none; }
+  .dia .etiqueta .n, .dia .etiqueta .fecha { white-space: nowrap; }
   .dia .fecha { color: var(--suave); font-weight: 500; text-transform: none; letter-spacing: 0; }
   .dia h3 { margin: 6px 0 0; font-size: 25px; line-height: 1.25; }
   .datos { display: flex; flex-wrap: wrap; gap: 6px 22px; padding: 10px 26px 18px; color: var(--suave); font-size: 15px; border-bottom: 1px solid var(--linea); }
@@ -350,7 +351,7 @@ async function iniciar() {
     art.className = "dia"; art.id = `dia-${n}`;
     art.innerHTML = `
       <header>
-        <div class="etiqueta" style="color:${c}"><i style="background:${c}"></i>Día ${n} <span class="fecha">· ${fechaLarga.format(new Date(d.fecha))}</span></div>
+        <div class="etiqueta" style="color:${c}"><i style="background:${c}"></i><span class="n">Día ${n}</span><span class="fecha">· ${fechaLarga.format(new Date(d.fecha))}</span></div>
         <h3>${esc(tituloCorto(d.titulo, n))}</h3>
       </header>
       <div class="datos">
