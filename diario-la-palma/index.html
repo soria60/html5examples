@@ -38,7 +38,7 @@
     --sombra: 0 1px 2px rgba(0,0,0,.05), 0 6px 20px rgba(0,0,0,.06);
   }
   * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   body {
     margin: 0; background: var(--fondo); color: var(--tinta);
     font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -130,6 +130,24 @@
   .carrusel .mini img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
   /* Visor de fotos */
+  /* Llegada a un día o a la portada: salto directo con un fundido suave */
+  @keyframes aparecer { from { opacity: 0; } to { opacity: 1; } }
+  .llegada { animation: aparecer .5s ease-out; }
+  @media (prefers-reduced-motion: reduce) { .llegada { animation: none; } }
+
+  /* Flecha para volver al inicio */
+  .arriba {
+    position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom));
+    width: 48px; height: 48px; border-radius: 50%; border: 0; cursor: pointer; z-index: 900;
+    background: var(--mar); color: #fff; box-shadow: 0 4px 14px rgba(0,0,0,.25);
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0; transform: translateY(12px); pointer-events: none; transition: opacity .25s, transform .25s;
+  }
+  .arriba.visible { opacity: 1; transform: none; pointer-events: auto; }
+  .arriba:hover { background: #174d6d; }
+  .arriba:focus-visible { outline: 3px solid #ffd27a; outline-offset: 3px; }
+  .arriba svg { width: 22px; height: 22px; }
+
   .visor { position: fixed; inset: 0; background: rgba(8,12,16,.93); display: none; align-items: center; justify-content: center; z-index: 1000; }
   .visor.abierto { display: flex; }
   .visor img { max-width: 92vw; max-height: 86vh; border-radius: 6px; }
@@ -184,6 +202,10 @@
 
   <div id="dias"></div>
 </main>
+
+<button type="button" class="arriba" id="arriba" aria-label="Volver al inicio" title="Volver al inicio">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+</button>
 
 <footer class="envoltura">
   Mapas © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>.
@@ -294,6 +316,18 @@ function carrusel(car, fotos) {
   ir(0);
 }
 
+function irA(id, guardar) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const url = id === "portada" ? location.pathname + location.search : `#${id}`;
+  if (guardar && (location.hash || "#portada") !== `#${id}`) history.pushState(null, "", url);
+  if (id === "portada") window.scrollTo({ top: 0, behavior: "instant" });
+  else el.scrollIntoView({ behavior: "instant", block: "start" });
+  el.classList.remove("llegada");
+  void el.offsetWidth; // reinicia la animación aunque se pulse el mismo día dos veces
+  el.classList.add("llegada");
+}
+
 async function iniciar() {
   let datos;
   try {
@@ -332,7 +366,7 @@ async function iniciar() {
     const c = COLORES[i % COLORES.length];
     L.polyline(d.ruta, { color: c, weight: 4, opacity: .9 })
       .bindTooltip(`Día ${i + 1}: ${esc(tituloCorto(d.titulo, i + 1))}`, { sticky: true })
-      .on("click", () => location.hash = `dia-${i + 1}`)
+      .on("click", () => irA(`dia-${i + 1}`, true))
       .addTo(grupo);
   });
   if (dias.length) mapa.fitBounds(grupo.getBounds(), { padding: [20, 20] });
@@ -394,7 +428,20 @@ async function iniciar() {
     m.fitBounds(linea.getBounds(), { padding: [14, 14] });
   });
 
-  if (location.hash) document.querySelector(location.hash)?.scrollIntoView();
+  // Saltos sin desplazamiento visible: enlaces a días, flecha de inicio y botones atrás/adelante
+  document.addEventListener("click", e => {
+    const a = e.target.closest('a[href^="#dia-"]');
+    if (!a) return;
+    e.preventDefault();
+    irA(a.getAttribute("href").slice(1), true);
+  });
+  window.addEventListener("popstate", () => irA(location.hash.slice(1) || "portada", false));
+  const arriba = document.getElementById("arriba"), portadaEl = document.getElementById("portada");
+  arriba.addEventListener("click", () => irA("portada", true));
+  const mirarScroll = () => arriba.classList.toggle("visible", window.scrollY > portadaEl.offsetHeight * 0.8);
+  window.addEventListener("scroll", mirarScroll, { passive: true });
+  mirarScroll();
+  if (location.hash) irA(location.hash.slice(1), false);
 }
 iniciar();
 </script>
