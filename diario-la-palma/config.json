@@ -8,5 +8,12 @@
   "puntos_mapa": 600,
   "puntos_perfil": 300,
   "url_web": "https://soria60.github.io/html5examples/diario-la-palma/",
-  "imagen_redes_fija": true
+  "imagen_redes_fija": true,
+  "correcciones": {
+    "3419786604": {
+      "nota": "Día 8: ruta de ida y vuelta por el mismo camino; solo se grabó la subida. Tiempo en movimiento real: 2 h 07 min.",
+      "ida_y_vuelta": true,
+      "tiempo_movimiento_s": 7620
+    }
+  }
 }

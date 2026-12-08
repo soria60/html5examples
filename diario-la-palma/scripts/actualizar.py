@@ -196,6 +196,30 @@ def preparar(tour, fotos, cfg):
     }
 
 
+def corregir(dia, corr):
+    """Aplica una corrección manual de config.json["correcciones"] a un día recién leído de Komoot.
+
+    - ida_y_vuelta: la grabación solo tiene la ida; se completa la vuelta por el mismo
+      camino (doble distancia, mismo desnivel a la vuelta y el perfil reflejado).
+    - Cualquier otro campo del día (p. ej. tiempo_movimiento_s) se sustituye tal cual.
+    """
+    if not corr or dia.get("corregido"):
+        return dia
+    corr = dict(corr)
+    if corr.pop("ida_y_vuelta", False):
+        total = dia["distancia_km"]
+        sube = dia["desnivel_pos_m"] + dia["desnivel_neg_m"]
+        dia["distancia_km"] = round(total * 2, 2)
+        dia["desnivel_pos_m"] = dia["desnivel_neg_m"] = sube
+        p = dia["perfil"]
+        fin = p[-1][0] if p else 0
+        dia["perfil"] = p + [[round(2 * fin - km, 3), alt] for km, alt in reversed(p[:-1])]
+    corr.pop("nota", None)
+    dia.update(corr)
+    dia["corregido"] = True
+    return dia
+
+
 def miles(n):
     return f"{n:,.0f}".replace(",", ".")
 
@@ -305,7 +329,7 @@ def main():
                 fotos = fotos_de(tid)
             if not filtro.search(tour.get("name", "")) and tid not in map(str, cfg.get("ids_extra", [])):
                 continue
-            dias[tid] = preparar(tour, fotos, cfg)
+            dias[tid] = corregir(preparar(tour, fotos, cfg), cfg.get("correcciones", {}).get(tid))
             print(f"OK {tid}: {tour.get('name')} ({len(fotos)} fotos)")
         except Exception as e:  # noqa: BLE001
             print(f"ERROR {tid}: {e} (se conserva lo anterior)", file=sys.stderr)
