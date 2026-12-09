@@ -72,6 +72,17 @@
   .totales b { display: block; font-size: 26px; line-height: 1.2; font-variant-numeric: tabular-nums; }
   .totales span { color: var(--suave); font-size: 14px; }
 
+  /* BSO: reproductor de YouTube compacto */
+  .bso {
+    display: flex; align-items: center; gap: 22px; margin: 28px 0 0;
+    background: var(--papel); border-radius: var(--radio); box-shadow: var(--sombra); padding: 16px;
+  }
+  .bso-reproductor { flex: 0 0 200px; width: 200px; height: 200px; border-radius: 10px; overflow: hidden; background: #111; }
+  .bso-reproductor iframe, .bso-reproductor > div { display: block; width: 200px; height: 200px; border: 0; }
+  .bso-etiqueta { margin: 0; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--suave); }
+  .bso-titulo { margin: 2px 0 4px; font-size: 28px; line-height: 1.15; font-weight: 800; }
+  .bso-cancion { margin: 0; font-size: 18px; }
+  .bso-cancion span { color: var(--suave); }
   h2.seccion { font-size: 26px; margin: 48px 0 14px; }
   .mapa { height: 420px; border-radius: var(--radio); box-shadow: var(--sombra); background: #dfe6ea; }
   .leyenda { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 12px 0 0; font-size: 15px; }
@@ -178,6 +189,8 @@
     .totales div { padding: 14px 16px; }
     .totales b { font-size: clamp(17px, 5.4vw, 21px); white-space: nowrap; }
     .totales span { font-size: 13px; }
+    .bso { flex-direction: column; text-align: center; gap: 12px; }
+    .bso-titulo { font-size: 24px; }
   }
 </style>
 </head>
@@ -193,6 +206,14 @@
 
 <main class="envoltura">
   <div class="totales" id="totales"></div>
+
+  <section class="bso" aria-label="Banda sonora del viaje">
+    <div class="bso-reproductor"><div id="bso-yt"></div></div>
+    <div>
+      <p class="bso-titulo">BSO My Route</p>
+      <p class="bso-cancion"><b>Society</b> <span>· Eddie Vedder</span></p>
+    </div>
+  </section>
 
   <h2 class="seccion">El recorrido</h2>
   <div class="mapa" id="mapa"></div>
@@ -444,6 +465,26 @@ async function iniciar() {
   if (location.hash) irA(location.hash.slice(1), false);
 }
 iniciar();
+
+// BSO: reproductor de YouTube con el volumen bajo al empezar
+(function () {
+  const VIDEO = "ABsslEoL0-c", VOLUMEN = 25;
+  window.onYouTubeIframeAPIReady = function () {
+    let puesto = false;
+    const ajustar = (e) => { if (!puesto) { e.target.setVolume(VOLUMEN); puesto = true; } };
+    new YT.Player("bso-yt", {
+      width: 200, height: 200, videoId: VIDEO,
+      playerVars: { playsinline: 1, rel: 0 },
+      events: {
+        onReady: (e) => e.target.setVolume(VOLUMEN),
+        onStateChange: (e) => { if (e.data === YT.PlayerState.PLAYING) ajustar(e); }
+      }
+    });
+  };
+  const s = document.createElement("script");
+  s.src = "https://www.youtube.com/iframe_api";
+  document.head.appendChild(s);
+})();
 </script>
 </body>
 </html>
